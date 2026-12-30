@@ -376,6 +376,7 @@ export default function MamezuLiteCanvas({
   const [stampId, setStampId] = useState('north');
   const [labelText, setLabelText] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [toolbarOpen, setToolbarOpen] = useState(true);
   const [draft, setDraft] = useState<MamezuLiteShape | null>(null);
   const [undoStack, setUndoStack] = useState<MamezuLiteShape[][]>([]);
   const [redoStack, setRedoStack] = useState<MamezuLiteShape[][]>([]);
@@ -568,9 +569,28 @@ export default function MamezuLiteCanvas({
   const allShapes = draft ? [...shapes, draft] : shapes;
 
   return (
-    <div className="flex flex-col h-full w-full">
-      {/* 豆図ライト ツールバー（印刷時は非表示） */}
-      <div className="no-print bg-slate-50 border-b border-slate-200 p-1.5 space-y-1 text-[10px] select-none">
+    <div className="relative h-full w-full">
+      {/* 豆図ライト ツールバー（印刷時は非表示・キャンバス上に重ねて表示し、畳むと全面に描ける） */}
+      {!toolbarOpen && (
+        <button
+          type="button"
+          onClick={() => setToolbarOpen(true)}
+          className="no-print absolute top-1 right-1 z-20 px-2 py-1 rounded bg-slate-800/85 text-white text-[10px] font-bold shadow"
+          title="描画ツールを表示"
+        >
+          ✎ ツール
+        </button>
+      )}
+      {toolbarOpen && (
+      <div className="no-print absolute top-0 left-0 right-0 z-10 bg-slate-50/92 backdrop-blur-[1px] border-b border-slate-200 p-1.5 space-y-1 text-[10px] select-none shadow-sm">
+        <button
+          type="button"
+          onClick={() => setToolbarOpen(false)}
+          className="absolute top-1 right-1 px-1.5 py-0.5 rounded bg-white border border-slate-200 text-slate-600 font-bold"
+          title="ツールを畳んで全面に描く"
+        >
+          ▲ 畳む
+        </button>
         <div className="flex flex-wrap items-center gap-1">
           {TOOLS.map((t) => (
             <button
@@ -718,9 +738,10 @@ export default function MamezuLiteCanvas({
           </div>
         )}
       </div>
+      )}
 
-      {/* 描画キャンバス本体 */}
-      <div className="relative flex-1 min-h-0">
+      {/* 描画キャンバス本体（ページ全面） */}
+      <div className="absolute inset-0">
         <svg
           ref={svgRef}
           viewBox={`0 0 ${vw} ${vh}`}
