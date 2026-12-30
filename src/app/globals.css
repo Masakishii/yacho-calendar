@@ -1,0 +1,69 @@
+@import "tailwindcss";
+
+:root {
+  --yacho-green: #146c43;
+  --brand: #537cf4;
+}
+
+body {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: #f8fafc;
+  color: #1e293b;
+}
+
+/* 測量野帳 3mm 方眼（画面プレビュー・印刷共通） */
+.yacho-grid-3mm {
+  background-color: #ffffff;
+  background-image:
+    linear-gradient(to right, rgba(20, 108, 67, 0.16) 0.2mm, transparent 0.2mm),
+    linear-gradient(to bottom, rgba(20, 108, 67, 0.16) 0.2mm, transparent 0.2mm);
+  background-size: 3mm 3mm;
+}
+
+/* 画面表示時：印刷専用A4シートは隠す */
+.print-only-root {
+  display: none;
+}
+
+/* 印刷時：A4 横・実寸 mm 出力（余白ゼロ、背景色・方眼を強制印刷） */
+@page {
+  size: A4 landscape;
+  margin: 0;
+}
+
+@media print {
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  html,
+  body {
+    width: 297mm;
+    height: 210mm;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only-root {
+    display: block !important;
+  }
+  .print-a4-page {
+    width: 297mm;
+    height: 210mm;
+    page-break-after: always;
+    break-after: page;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    overflow: hidden;
+    background: #ffffff;
+  }
+  .print-a4-page:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+}

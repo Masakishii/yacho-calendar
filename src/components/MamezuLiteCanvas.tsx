@@ -1,0 +1,572 @@
+'use client';
+
+import React, { useRef, useState } from 'react';
+import {
+  MAMEZU_LITE_STAMPS,
+  type MamezuLitePoint,
+  type MamezuLiteShape,
+  type MamezuLiteTool,
+} from '@/lib/types';
+
+export const SVG_UNITS_PER_MM = 4; // 1mm = 4 SVG units (91mm -> 364, 160mm -> 640, 3mm grid -> 12)
+export const GRID_SNAP_UNITS = 3 * SVG_UNITS_PER_MM; // 3mm方眼スナップ = 12 units
+
+const COLORS = [
+  { id: '#111827', name: '黒' },
+  { id: '#dc2626', name: '赤' },
+  { id: '#2563eb', name: '青' },
+  { id: '#059669', name: '緑' },
+];
+
+const TOOLS: Array<{ id: MamezuLiteTool; label: string }> = [
+  { id: 'select', label: '移動' },
+  { id: 'freehand', label: '手書' },
+  { id: 'line', label: '直線' },
+  { id: 'arrow', label: '矢印' },
+  { id: 'rect', label: '四角' },
+  { id: 'circle', label: '丸' },
+  { id: 'dimension', label: '寸法' },
+  { id: 'text', label: '文字' },
+  { id: 'stamp', label: '印' },
+];
+
+function renderShapeSvg(s: MamezuLiteShape, selected: boolean) {
+  const sw = s.strokeWidth || 2.2;
+  const dash = s.dashed ? '6 4' : undefined;
+  const x2 = s.x2 ?? s.x;
+  const y2 = s.y2 ?? s.y;
+
+  const selOutline = selected ? (
+    <circle cx={s.x} cy={s.y} r={5} fill="#2563eb" fillOpacity={0.35} stroke="#2563eb" strokeWidth={1.2} />
+  ) : null;
+
+  switch (s.type) {
+    case 'freehand': {
+      const pts = s.points || [];
+      if (pts.length < 2) return null;
+      const d = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
+      return (
+        <g key={s.id}>
+          <path
+            d={d}
+            fill="none"
+            stroke={s.color}
+            strokeWidth={sw}
+            strokeDasharray={dash}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          {selOutline}
+        </g>
+      );
+    }
+    case 'line':
+      return (
+        <g key={s.id}>
+          <line
+            x1={s.x}
+            y1={s.y}
+            x2={x2}
+            y2={y2}
+            stroke={s.color}
+            strokeWidth={sw}
+            strokeDasharray={dash}
+            strokeLinecap="round"
+          />
+          {selOutline}
+        </g>
+      );
+    case 'arrow': {
+      const ang = Math.atan2(y2 - s.y, x2 - s.x);
+      const len = 12;
+      const a1x = x2 - len * Math.cos(ang - 0.42);
+      const a1y = y2 - len * Math.sin(ang - 0.42);
+      const a2x = x2 - len * Math.cos(ang + 0.42);
+      const a2y = y2 - len * Math.sin(ang + 0.42);
+      return (
+        <g key={s.id}>
+          <line
+            x1={s.x}
+            y1={s.y}
+            x2={x2}
+            y2={y2}
+            stroke={s.color}
+            strokeWidth={sw}
+            strokeDasharray={dash}
+            strokeLinecap="round"
+          />
+          <polygon points={`${x2},${y2} ${a1x},${a1y} ${a2x},${a2y}`} fill={s.color} />
+          {selOutline}
+        </g>
+      );
+    }
+    case 'rect': {
+      const rx = Math.min(s.x, x2);
+      const ry = Math.min(s.y, y2);
+      const rw = Math.abs(x2 - s.x);
+      const rh = Math.abs(y2 - s.y);
+      return (
+        <g key={s.id}>
+          <rect
+            x={rx}
+            y={ry}
+            width={rw}
+            height={rh}
+            fill={s.color}
+            fillOpacity={0.07}
+            stroke={s.color}
+            strokeWidth={sw}
+            strokeDasharray={dash}
+          />
+          {selOutline}
+        </g>
+      );
+    }
+    case 'circle': {
+      const cx = (s.x + x2) / 2;
+      const cy = (s.y + y2) / 2;
+      const rx = Math.abs(x2 - s.x) / 2;
+      const ry = Math.abs(y2 - s.y) / 2;
+      return (
+        <g key={s.id}>
+          <ellipse
+            cx={cx}
+            cy={cy}
+            rx={rx}
+            ry={ry}
+            fill={s.color}
+            fillOpacity={0.07}
+            stroke={s.color}
+            strokeWidth={sw}
+            strokeDasharray={dash}
+          />
+          {selOutline}
+        </g>
+      );
+    }
+    case 'dimension': {
+      const ang = Math.atan2(y2 - s.y, x2 - s.x);
+      const nx = -Math.sin(ang) * 8;
+      const ny = Math.cos(ang) * 8;
+      const mx = (s.x + x2) / 2;
+      const my = (s.y + y2) / 2;
+      const mmLen = Math.round(Math.hypot(x2 - s.x, y2 - s.y) / SVG_UNITS_PER_MM);
+      const label = s.text?.trim() || `${mmLen}mm`;
+      return (
+        <g key={s.id}>
+          <line x1={s.x - nx} y1={s.y - ny} x2={s.x + nx} y2={s.y + ny} stroke={s.color} strokeWidth={1.6} />
+          <line x1={x2 - nx} y1={y2 - ny} x2={x2 + nx} y2={y2 + ny} stroke={s.color} strokeWidth={1.6} />
+          <line x1={s.x} y1={s.y} x2={x2} y2={y2} stroke={s.color} strokeWidth={1.8} />
+          <rect x={mx - 24} y={my - 15} width={48} height={14} rx={2} fill="#ffffff" fillOpacity={0.92} />
+          <text
+            x={mx}
+            y={my - 4}
+            textAnchor="middle"
+            fontSize={11}
+            fontWeight="bold"
+            fill={s.color}
+            fontFamily="sans-serif"
+          >
+            {label}
+          </text>
+          {selOutline}
+        </g>
+      );
+    }
+    case 'text':
+      return (
+        <g key={s.id}>
+          <text
+            x={s.x}
+            y={s.y}
+            fontSize={s.size || 14}
+            fontWeight="600"
+            fill={s.color}
+            fontFamily="sans-serif"
+          >
+            {s.text || 'メモ'}
+          </text>
+          {selOutline}
+        </g>
+      );
+    case 'stamp': {
+      const def = MAMEZU_LITE_STAMPS.find((st) => st.id === s.stampId);
+      const icon = def ? def.icon : s.text || '📍';
+      return (
+        <g key={s.id}>
+          <text
+            x={s.x}
+            y={s.y}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fontSize={s.size || 18}
+            fontWeight="bold"
+            fill={s.color}
+            fontFamily="sans-serif"
+          >
+            {icon}
+          </text>
+          {selOutline}
+        </g>
+      );
+    }
+    default:
+      return null;
+  }
+}
+
+/** 画面表示・A4実寸印刷で100%共通のSVGオーバーレイ */
+export function MamezuLiteSvgOverlay({
+  shapes,
+  widthMm,
+  heightMm,
+  selectedId,
+}: {
+  shapes: MamezuLiteShape[];
+  widthMm: number;
+  heightMm: number;
+  selectedId?: string | null;
+}) {
+  const vw = widthMm * SVG_UNITS_PER_MM;
+  const vh = heightMm * SVG_UNITS_PER_MM;
+  return (
+    <svg
+      viewBox={`0 0 ${vw} ${vh}`}
+      className="w-full h-full block"
+      preserveAspectRatio="none"
+    >
+      {shapes.map((s) => renderShapeSvg(s, selectedId === s.id))}
+    </svg>
+  );
+}
+
+interface MamezuLiteCanvasProps {
+  widthMm: number;
+  heightMm: number;
+  shapes: MamezuLiteShape[];
+  onChange: (next: MamezuLiteShape[]) => void;
+}
+
+export default function MamezuLiteCanvas({
+  widthMm,
+  heightMm,
+  shapes,
+  onChange,
+}: MamezuLiteCanvasProps) {
+  const svgRef = useRef<SVGSVGElement>(null);
+  const [tool, setTool] = useState<MamezuLiteTool>('freehand');
+  const [color, setColor] = useState('#111827');
+  const [dashed, setDashed] = useState(false);
+  const [snapGrid, setSnapGrid] = useState(true);
+  const [stampId, setStampId] = useState('north');
+  const [labelText, setLabelText] = useState('');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [draft, setDraft] = useState<MamezuLiteShape | null>(null);
+  const [undoStack, setUndoStack] = useState<MamezuLiteShape[][]>([]);
+  const [redoStack, setRedoStack] = useState<MamezuLiteShape[][]>([]);
+
+  const dragRef = useRef<{ id: string; lastX: number; lastY: number } | null>(null);
+
+  const vw = widthMm * SVG_UNITS_PER_MM;
+  const vh = heightMm * SVG_UNITS_PER_MM;
+
+  const commit = (next: MamezuLiteShape[]) => {
+    setUndoStack((prev) => [...prev.slice(-29), shapes]);
+    setRedoStack([]);
+    onChange(next);
+  };
+
+  const handleUndo = () => {
+    if (!undoStack.length) return;
+    const prev = undoStack[undoStack.length - 1];
+    setUndoStack((s) => s.slice(0, -1));
+    setRedoStack((r) => [...r, shapes]);
+    setSelectedId(null);
+    onChange(prev);
+  };
+
+  const handleRedo = () => {
+    if (!redoStack.length) return;
+    const next = redoStack[redoStack.length - 1];
+    setRedoStack((r) => r.slice(0, -1));
+    setUndoStack((s) => [...s, shapes]);
+    setSelectedId(null);
+    onChange(next);
+  };
+
+  const getPoint = (ev: React.PointerEvent<SVGSVGElement>): MamezuLitePoint => {
+    const svg = svgRef.current;
+    if (!svg) return { x: 0, y: 0 };
+    const r = svg.getBoundingClientRect();
+    let x = ((ev.clientX - r.left) / r.width) * vw;
+    let y = ((ev.clientY - r.top) / r.height) * vh;
+    if (snapGrid && tool !== 'freehand') {
+      x = Math.round(x / GRID_SNAP_UNITS) * GRID_SNAP_UNITS;
+      y = Math.round(y / GRID_SNAP_UNITS) * GRID_SNAP_UNITS;
+    }
+    return { x, y };
+  };
+
+  const hitTest = (p: MamezuLitePoint): MamezuLiteShape | null => {
+    for (let i = shapes.length - 1; i >= 0; i--) {
+      const s = shapes[i];
+      const cx = s.x2 != null ? (s.x + s.x2) / 2 : s.x;
+      const cy = s.y2 != null ? (s.y + s.y2) / 2 : s.y;
+      if (Math.hypot(p.x - cx, p.y - cy) <= 28 || Math.hypot(p.x - s.x, p.y - s.y) <= 24) {
+        return s;
+      }
+    }
+    return null;
+  };
+
+  const onPointerDown = (ev: React.PointerEvent<SVGSVGElement>) => {
+    ev.currentTarget.setPointerCapture(ev.pointerId);
+    const p = getPoint(ev);
+
+    if (tool === 'select') {
+      const hit = hitTest(p);
+      setSelectedId(hit ? hit.id : null);
+      if (hit) {
+        setUndoStack((prev) => [...prev.slice(-29), shapes]);
+        setRedoStack([]);
+        dragRef.current = { id: hit.id, lastX: p.x, lastY: p.y };
+      }
+      return;
+    }
+
+    const id = `ml_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+
+    if (tool === 'text') {
+      const text = labelText.trim() || window.prompt('図に入れる文字を入力してください', '') || '';
+      if (!text.trim()) return;
+      const created: MamezuLiteShape = { id, type: 'text', x: p.x, y: p.y, color, text: text.trim(), size: 14 };
+      commit([...shapes, created]);
+      setSelectedId(id);
+      return;
+    }
+
+    if (tool === 'stamp') {
+      const created: MamezuLiteShape = { id, type: 'stamp', x: p.x, y: p.y, color, stampId, size: 18 };
+      commit([...shapes, created]);
+      setSelectedId(id);
+      return;
+    }
+
+    const base: MamezuLiteShape = {
+      id,
+      type: tool,
+      x: p.x,
+      y: p.y,
+      x2: p.x,
+      y2: p.y,
+      color,
+      dashed,
+      text: tool === 'dimension' ? labelText.trim() : undefined,
+      points: tool === 'freehand' ? [p] : undefined,
+    };
+    setDraft(base);
+    setSelectedId(id);
+  };
+
+  const onPointerMove = (ev: React.PointerEvent<SVGSVGElement>) => {
+    const p = getPoint(ev);
+
+    if (dragRef.current) {
+      const { id, lastX, lastY } = dragRef.current;
+      const dx = p.x - lastX;
+      const dy = p.y - lastY;
+      if (!dx && !dy) return;
+      dragRef.current.lastX = p.x;
+      dragRef.current.lastY = p.y;
+      onChange(
+        shapes.map((s) => {
+          if (s.id !== id) return s;
+          return {
+            ...s,
+            x: s.x + dx,
+            y: s.y + dy,
+            x2: s.x2 != null ? s.x2 + dx : undefined,
+            y2: s.y2 != null ? s.y2 + dy : undefined,
+            points: s.points ? s.points.map((pt) => ({ x: pt.x + dx, y: pt.y + dy })) : undefined,
+          };
+        })
+      );
+      return;
+    }
+
+    if (!draft) return;
+    if (draft.type === 'freehand') {
+      setDraft({ ...draft, points: [...(draft.points || []), p] });
+    } else {
+      setDraft({ ...draft, x2: p.x, y2: p.y });
+    }
+  };
+
+  const onPointerUp = () => {
+    if (dragRef.current) {
+      dragRef.current = null;
+      return;
+    }
+    if (draft) {
+      const isTooTiny =
+        draft.type !== 'freehand' &&
+        Math.hypot((draft.x2 ?? draft.x) - draft.x, (draft.y2 ?? draft.y) - draft.y) < 4;
+      if (!isTooTiny) {
+        commit([...shapes, draft]);
+      }
+      setDraft(null);
+    }
+  };
+
+  const deleteSelected = () => {
+    if (!selectedId) return;
+    commit(shapes.filter((s) => s.id !== selectedId));
+    setSelectedId(null);
+  };
+
+  const allShapes = draft ? [...shapes, draft] : shapes;
+
+  return (
+    <div className="flex flex-col h-full w-full">
+      {/* 豆図ライト ツールバー（印刷時は非表示） */}
+      <div className="no-print bg-slate-50 border-b border-slate-200 p-1.5 space-y-1 text-[10px] select-none">
+        <div className="flex flex-wrap items-center gap-1">
+          {TOOLS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTool(t.id)}
+              className={`px-1.5 py-0.5 rounded font-bold border transition ${
+                tool === t.id
+                  ? 'bg-[#146c43] text-white border-[#146c43]'
+                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1">
+          {COLORS.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              onClick={() => setColor(c.id)}
+              title={c.name}
+              className={`w-4 h-4 rounded-full border-2 ${
+                color === c.id ? 'border-amber-400 scale-110' : 'border-white shadow'
+              }`}
+              style={{ backgroundColor: c.id }}
+            />
+          ))}
+          <button
+            type="button"
+            onClick={() => setDashed((v) => !v)}
+            className={`px-1.5 py-0.5 rounded border font-semibold ${
+              dashed ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-600 border-slate-200'
+            }`}
+          >
+            {dashed ? '破線' : '実線'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setSnapGrid((v) => !v)}
+            className={`px-1.5 py-0.5 rounded border font-semibold ${
+              snapGrid ? 'bg-emerald-50 text-emerald-800 border-emerald-300' : 'bg-white text-slate-500 border-slate-200'
+            }`}
+            title="3mm野帳方眼にスナップ"
+          >
+            3mm吸着:{snapGrid ? 'ON' : 'OFF'}
+          </button>
+          <button
+            type="button"
+            onClick={handleUndo}
+            disabled={!undoStack.length}
+            className="px-1.5 py-0.5 rounded bg-white border border-slate-200 disabled:opacity-35"
+            title="戻す"
+          >
+            ↩
+          </button>
+          <button
+            type="button"
+            onClick={handleRedo}
+            disabled={!redoStack.length}
+            className="px-1.5 py-0.5 rounded bg-white border border-slate-200 disabled:opacity-35"
+            title="やり直す"
+          >
+            ↪
+          </button>
+          {selectedId && (
+            <button
+              type="button"
+              onClick={deleteSelected}
+              className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 font-bold"
+            >
+              削除
+            </button>
+          )}
+          {shapes.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                if (window.confirm('このページの豆図をすべて消去しますか？')) {
+                  commit([]);
+                  setSelectedId(null);
+                }
+              }}
+              className="px-1.5 py-0.5 rounded bg-white text-slate-500 border border-slate-200 ml-auto"
+            >
+              全消去
+            </button>
+          )}
+        </div>
+
+        {(tool === 'text' || tool === 'dimension') && (
+          <input
+            type="text"
+            value={labelText}
+            onChange={(e) => setLabelText(e.target.value)}
+            placeholder={tool === 'dimension' ? '寸法ラベル（空ならmm自動表示）' : '配置する文字を入力...'}
+            className="w-full px-2 py-0.5 rounded border border-slate-300 bg-white text-[11px]"
+          />
+        )}
+
+        {tool === 'stamp' && (
+          <div className="flex flex-wrap gap-1 pt-0.5">
+            {MAMEZU_LITE_STAMPS.map((st) => (
+              <button
+                key={st.id}
+                type="button"
+                onClick={() => setStampId(st.id)}
+                title={st.label}
+                className={`px-1.5 py-0.5 rounded border text-[10px] ${
+                  stampId === st.id
+                    ? 'bg-emerald-700 text-white border-emerald-700'
+                    : 'bg-white text-slate-700 border-slate-200'
+                }`}
+              >
+                {st.icon}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* 描画キャンバス本体 */}
+      <div className="relative flex-1 min-h-0">
+        <svg
+          ref={svgRef}
+          viewBox={`0 0 ${vw} ${vh}`}
+          preserveAspectRatio="none"
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          className="w-full h-full block touch-none cursor-crosshair"
+        >
+          {allShapes.map((s) => renderShapeSvg(s, selectedId === s.id))}
+        </svg>
+      </div>
+    </div>
+  );
+}
