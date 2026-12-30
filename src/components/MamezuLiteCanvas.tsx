@@ -3,6 +3,7 @@
 import React, { useRef, useState } from 'react';
 import {
   MAMEZU_LITE_STAMPS,
+  type MamezuLiteDash,
   type MamezuLitePoint,
   type MamezuLiteShape,
   type MamezuLiteTool,
@@ -16,7 +17,29 @@ const COLORS = [
   { id: '#dc2626', name: '赤' },
   { id: '#2563eb', name: '青' },
   { id: '#059669', name: '緑' },
+  { id: '#ea580c', name: '橙' },
+  { id: '#7c3aed', name: '紫' },
+  { id: '#92400e', name: '茶' },
+  { id: '#6b7280', name: '灰' },
 ];
+
+const DASH_STYLES: Array<{ id: MamezuLiteDash; label: string; dash?: string }> = [
+  { id: 'solid', label: '実線' },
+  { id: 'dashed', label: '破線', dash: '7 4' },
+  { id: 'dotted', label: '点線', dash: '1.5 4' },
+  { id: 'dashdot', label: '一点鎖線', dash: '10 3 2 3' },
+];
+
+const STROKE_WIDTHS = [
+  { value: 1.4, label: '細' },
+  { value: 2.2, label: '中' },
+  { value: 3.6, label: '太' },
+];
+
+function dashArrayOf(s: MamezuLiteShape): string | undefined {
+  const style = s.dashStyle || (s.dashed ? 'dashed' : 'solid');
+  return DASH_STYLES.find((d) => d.id === style)?.dash;
+}
 
 const TOOLS: Array<{ id: MamezuLiteTool; label: string }> = [
   { id: 'select', label: '移動' },
@@ -25,6 +48,10 @@ const TOOLS: Array<{ id: MamezuLiteTool; label: string }> = [
   { id: 'arrow', label: '矢印' },
   { id: 'rect', label: '四角' },
   { id: 'circle', label: '丸' },
+  { id: 'balloon', label: '吹出' },
+  { id: 'cloud', label: '雲' },
+  { id: 'leader', label: '引出' },
+  { id: 'hatch', label: 'ハッチ' },
   { id: 'dimension', label: '寸法' },
   { id: 'text', label: '文字' },
   { id: 'stamp', label: '印' },
@@ -32,7 +59,7 @@ const TOOLS: Array<{ id: MamezuLiteTool; label: string }> = [
 
 function renderShapeSvg(s: MamezuLiteShape, selected: boolean) {
   const sw = s.strokeWidth || 2.2;
-  const dash = s.dashed ? '6 4' : undefined;
+  const dash = dashArrayOf(s);
   const x2 = s.x2 ?? s.x;
   const y2 = s.y2 ?? s.y;
 
@@ -140,6 +167,93 @@ function renderShapeSvg(s: MamezuLiteShape, selected: boolean) {
             strokeWidth={sw}
             strokeDasharray={dash}
           />
+          {selOutline}
+        </g>
+      );
+    }
+    case 'balloon': {
+      const rx = Math.min(s.x, x2);
+      const ry = Math.min(s.y, y2);
+      const rw = Math.max(Math.abs(x2 - s.x), 36);
+      const rh = Math.max(Math.abs(y2 - s.y), 22);
+      const tailX = rx + rw * 0.3;
+      const d = [
+        `M ${rx + 8} ${ry}`,
+        `L ${rx + rw - 8} ${ry} Q ${rx + rw} ${ry} ${rx + rw} ${ry + 8}`,
+        `L ${rx + rw} ${ry + rh - 8} Q ${rx + rw} ${ry + rh} ${rx + rw - 8} ${ry + rh}`,
+        `L ${tailX + 10} ${ry + rh} L ${tailX - 6} ${ry + rh + 14} L ${tailX - 2} ${ry + rh}`,
+        `L ${rx + 8} ${ry + rh} Q ${rx} ${ry + rh} ${rx} ${ry + rh - 8}`,
+        `L ${rx} ${ry + 8} Q ${rx} ${ry} ${rx + 8} ${ry} Z`,
+      ].join(' ');
+      return (
+        <g key={s.id}>
+          <path d={d} fill="#ffffff" fillOpacity={0.92} stroke={s.color} strokeWidth={sw} strokeDasharray={dash} strokeLinejoin="round" />
+          <text x={rx + rw / 2} y={ry + rh / 2} textAnchor="middle" dominantBaseline="central" fontSize={12} fontWeight="600" fill={s.color} fontFamily="sans-serif">
+            {s.text || 'メモ'}
+          </text>
+          {selOutline}
+        </g>
+      );
+    }
+    case 'cloud': {
+      const rx = Math.min(s.x, x2);
+      const ry = Math.min(s.y, y2);
+      const rw = Math.max(Math.abs(x2 - s.x), 24);
+      const rh = Math.max(Math.abs(y2 - s.y), 24);
+      const arc = 11;
+      const seg = (len: number) => Math.max(1, Math.round(len / arc));
+      let d = `M ${rx} ${ry}`;
+      const nx = seg(rw);
+      const ny = seg(rh);
+      for (let i = 0; i < nx; i++) d += ` a ${rw / nx / 2} ${rw / nx / 2} 0 0 1 ${rw / nx} 0`;
+      for (let i = 0; i < ny; i++) d += ` a ${rh / ny / 2} ${rh / ny / 2} 0 0 1 0 ${rh / ny}`;
+      for (let i = 0; i < nx; i++) d += ` a ${rw / nx / 2} ${rw / nx / 2} 0 0 1 ${-rw / nx} 0`;
+      for (let i = 0; i < ny; i++) d += ` a ${rh / ny / 2} ${rh / ny / 2} 0 0 1 0 ${-rh / ny}`;
+      d += ' Z';
+      return (
+        <g key={s.id}>
+          <path d={d} fill={s.color} fillOpacity={0.05} stroke={s.color} strokeWidth={sw} strokeDasharray={dash} strokeLinejoin="round" />
+          {selOutline}
+        </g>
+      );
+    }
+    case 'leader': {
+      const ang = Math.atan2(y2 - s.y, x2 - s.x);
+      const len = 11;
+      const a1x = x2 - len * Math.cos(ang - 0.42);
+      const a1y = y2 - len * Math.sin(ang - 0.42);
+      const a2x = x2 - len * Math.cos(ang + 0.42);
+      const a2y = y2 - len * Math.sin(ang + 0.42);
+      const shelf = x2 >= s.x ? -26 : 26;
+      return (
+        <g key={s.id}>
+          <polyline points={`${s.x + shelf},${s.y} ${s.x},${s.y} ${x2},${y2}`} fill="none" stroke={s.color} strokeWidth={sw} strokeDasharray={dash} strokeLinecap="round" strokeLinejoin="round" />
+          <polygon points={`${x2},${y2} ${a1x},${a1y} ${a2x},${a2y}`} fill={s.color} />
+          <text x={s.x + shelf} y={s.y - 4} textAnchor={shelf < 0 ? 'start' : 'end'} fontSize={12} fontWeight="600" fill={s.color} fontFamily="sans-serif">
+            {s.text || '注記'}
+          </text>
+          {selOutline}
+        </g>
+      );
+    }
+    case 'hatch': {
+      const rx = Math.min(s.x, x2);
+      const ry = Math.min(s.y, y2);
+      const rw = Math.abs(x2 - s.x);
+      const rh = Math.abs(y2 - s.y);
+      const gap = 9;
+      const lines: string[] = [];
+      for (let t = -rh; t < rw; t += gap) {
+        const x1 = rx + Math.max(t, 0);
+        const y1 = ry + Math.max(-t, 0);
+        const x2l = rx + Math.min(t + rh, rw);
+        const y2l = ry + Math.min(rh, rw - t);
+        lines.push(`M ${x1} ${y1} L ${x2l} ${y2l}`);
+      }
+      return (
+        <g key={s.id}>
+          <rect x={rx} y={ry} width={rw} height={rh} fill="none" stroke={s.color} strokeWidth={sw} strokeDasharray={dash} />
+          <path d={lines.join(' ')} stroke={s.color} strokeWidth={1.1} fill="none" />
           {selOutline}
         </g>
       );
@@ -256,7 +370,8 @@ export default function MamezuLiteCanvas({
   const svgRef = useRef<SVGSVGElement>(null);
   const [tool, setTool] = useState<MamezuLiteTool>('freehand');
   const [color, setColor] = useState('#111827');
-  const [dashed, setDashed] = useState(false);
+  const [dashStyle, setDashStyle] = useState<MamezuLiteDash>('solid');
+  const [strokeWidth, setStrokeWidth] = useState(2.2);
   const [snapGrid, setSnapGrid] = useState(true);
   const [stampId, setStampId] = useState('north');
   const [labelText, setLabelText] = useState('');
@@ -360,8 +475,12 @@ export default function MamezuLiteCanvas({
       x2: p.x,
       y2: p.y,
       color,
-      dashed,
-      text: tool === 'dimension' ? labelText.trim() : undefined,
+      dashStyle,
+      strokeWidth,
+      text:
+        tool === 'dimension' || tool === 'balloon' || tool === 'leader'
+          ? labelText.trim()
+          : undefined,
       points: tool === 'freehand' ? [p] : undefined,
     };
     setDraft(base);
@@ -418,6 +537,28 @@ export default function MamezuLiteCanvas({
     }
   };
 
+  const applyToSelected = (patch: Partial<MamezuLiteShape>) => {
+    if (!selectedId) return;
+    commit(shapes.map((sh) => (sh.id === selectedId ? { ...sh, ...patch } : sh)));
+  };
+
+  const copySelected = () => {
+    const src = shapes.find((sh) => sh.id === selectedId);
+    if (!src) return;
+    const id = `ml_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+    const copy: MamezuLiteShape = {
+      ...src,
+      id,
+      x: src.x + 16,
+      y: src.y + 16,
+      x2: src.x2 != null ? src.x2 + 16 : undefined,
+      y2: src.y2 != null ? src.y2 + 16 : undefined,
+      points: src.points ? src.points.map((pt) => ({ x: pt.x + 16, y: pt.y + 16 })) : undefined,
+    };
+    commit([...shapes, copy]);
+    setSelectedId(id);
+  };
+
   const deleteSelected = () => {
     if (!selectedId) return;
     commit(shapes.filter((s) => s.id !== selectedId));
@@ -452,7 +593,7 @@ export default function MamezuLiteCanvas({
             <button
               key={c.id}
               type="button"
-              onClick={() => setColor(c.id)}
+              onClick={() => { setColor(c.id); applyToSelected({ color: c.id }); }}
               title={c.name}
               className={`w-4 h-4 rounded-full border-2 ${
                 color === c.id ? 'border-amber-400 scale-110' : 'border-white shadow'
@@ -460,15 +601,31 @@ export default function MamezuLiteCanvas({
               style={{ backgroundColor: c.id }}
             />
           ))}
-          <button
-            type="button"
-            onClick={() => setDashed((v) => !v)}
-            className={`px-1.5 py-0.5 rounded border font-semibold ${
-              dashed ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-600 border-slate-200'
-            }`}
-          >
-            {dashed ? '破線' : '実線'}
-          </button>
+          {DASH_STYLES.map((d) => (
+            <button
+              key={d.id}
+              type="button"
+              onClick={() => { setDashStyle(d.id); applyToSelected({ dashStyle: d.id }); }}
+              className={`px-1.5 py-0.5 rounded border font-semibold ${
+                dashStyle === d.id ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-600 border-slate-200'
+              }`}
+            >
+              {d.label}
+            </button>
+          ))}
+          {STROKE_WIDTHS.map((w) => (
+            <button
+              key={w.value}
+              type="button"
+              onClick={() => { setStrokeWidth(w.value); applyToSelected({ strokeWidth: w.value }); }}
+              className={`px-1.5 py-0.5 rounded border font-semibold ${
+                strokeWidth === w.value ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-600 border-slate-200'
+              }`}
+              title={`線の太さ: ${w.label}`}
+            >
+              {w.label}
+            </button>
+          ))}
           <button
             type="button"
             onClick={() => setSnapGrid((v) => !v)}
@@ -500,6 +657,15 @@ export default function MamezuLiteCanvas({
           {selectedId && (
             <button
               type="button"
+              onClick={copySelected}
+              className="px-1.5 py-0.5 rounded bg-white text-slate-700 border border-slate-200 font-bold"
+            >
+              複写
+            </button>
+          )}
+          {selectedId && (
+            <button
+              type="button"
               onClick={deleteSelected}
               className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 font-bold"
             >
@@ -522,12 +688,12 @@ export default function MamezuLiteCanvas({
           )}
         </div>
 
-        {(tool === 'text' || tool === 'dimension') && (
+        {(tool === 'text' || tool === 'dimension' || tool === 'balloon' || tool === 'leader') && (
           <input
             type="text"
             value={labelText}
             onChange={(e) => setLabelText(e.target.value)}
-            placeholder={tool === 'dimension' ? '寸法ラベル（空ならmm自動表示）' : '配置する文字を入力...'}
+            placeholder={tool === 'dimension' ? '寸法ラベル（空ならmm自動表示）' : tool === 'balloon' ? '吹き出しの文字を入力...' : tool === 'leader' ? '引出線の注記を入力...' : '配置する文字を入力...'}
             className="w-full px-2 py-0.5 rounded border border-slate-300 bg-white text-[11px]"
           />
         )}

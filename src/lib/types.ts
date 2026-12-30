@@ -34,9 +34,15 @@ export type MamezuLiteTool =
   | 'arrow'
   | 'rect'
   | 'circle'
+  | 'balloon'
+  | 'cloud'
+  | 'leader'
+  | 'hatch'
   | 'dimension'
   | 'text'
   | 'stamp';
+
+export type MamezuLiteDash = 'solid' | 'dashed' | 'dotted' | 'dashdot';
 
 export interface MamezuLitePoint {
   x: number;
@@ -58,6 +64,7 @@ export interface MamezuLiteShape {
   points?: MamezuLitePoint[];
   color: string;
   dashed?: boolean;
+  dashStyle?: MamezuLiteDash;
   strokeWidth?: number;
   text?: string;
   stampId?: string;
@@ -125,4 +132,28 @@ export const MAMEZU_LITE_STAMPS: Array<{ id: string; label: string; icon: string
   { id: 'n1', label: '①', icon: '①' },
   { id: 'n2', label: '②', icon: '②' },
   { id: 'n3', label: '③', icon: '③' },
+  { id: 'n4', label: '④', icon: '④' },
+  { id: 'n5', label: '⑤', icon: '⑤' },
+  { id: 'fire', label: '火気厳禁', icon: '🔥禁' },
+  { id: 'noentry', label: '立入禁止', icon: '🚫' },
+  { id: 'height', label: '高所注意', icon: '🪜' },
+  { id: 'opening', label: '開口部', icon: '🕳️' },
+  { id: 'scaffold', label: '足場', icon: '🏢足場' },
+  { id: 'crane', label: 'クレーン', icon: '🏗️吊' },
+  { id: 'sling', label: '玉掛け', icon: '🪝' },
+  { id: 'signal', label: '合図', icon: '🚩' },
+  { id: 'ky', label: 'KY', icon: '【KY】' },
+  { id: 'inspect', label: '点検', icon: '🔍点検' },
+  { id: 'photo', label: '写真撮影', icon: '📷' },
+  { id: 'survey', label: '測量', icon: '📐測量' },
+  { id: 'benchmark', label: '基準点', icon: '⊕BM' },
+  { id: 'level', label: '水準', icon: '▽EL' },
+  { id: 'slope', label: '勾配', icon: '∠勾配' },
+  { id: 'drain', label: '排水', icon: '💧排' },
+  { id: 'water', label: '給水', icon: '🚰給' },
+  { id: 'gas', label: 'ガス注意', icon: '⛽ガス' },
+  { id: 'valve', label: 'バルブ', icon: '⊳◁弁' },
+  { id: 'pump', label: 'ポンプ', icon: '◉P' },
+  { id: 'tank', label: 'タンク', icon: '▭タンク' },
+  { id: 'pipe', label: '配管', icon: '═管' },
 ];
