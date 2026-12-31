@@ -569,7 +569,7 @@ export default function MamezuLiteCanvas({
   touchFriendly = false,
 }: MamezuLiteCanvasProps) {
   const svgRef = useRef<SVGSVGElement>(null);
-  const [tool, setTool] = useState<MamezuLiteTool>('freehand');
+  const [tool, setTool] = useState<MamezuLiteTool>('select');
   const [color, setColor] = useState('#111827');
   const [dashStyle, setDashStyle] = useState<MamezuLiteDash>('solid');
   const [strokeWidth, setStrokeWidth] = useState(2.2);
@@ -578,7 +578,7 @@ export default function MamezuLiteCanvas({
   const [labelText, setLabelText] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [toolbarOpen, setToolbarOpen] = useState(true);
-  const [dateTap, setDateTap] = useState(false); // ON: 日付タップ優先（描画不可）
+  const [dateTap, setDateTap] = useState(true); // ON: 日付タップ優先（描画不可）。描画ツールを選ぶと自動OFF、移動で自動ON
   const [arrowStyle, setArrowStyle] = useState<MamezuLiteArrowStyle>('normal');
   const [hatchStyle, setHatchStyle] = useState<MamezuLiteHatchStyle>('diagonal');
   const [tableRows, setTableRows] = useState(3);
@@ -889,6 +889,7 @@ export default function MamezuLiteCanvas({
               type="button"
               onClick={() => {
                 setTool(t.id);
+                setDateTap(t.id === 'select');
                 if (t.id === 'image') imageInputRef.current?.click();
               }}
               className={`px-1.5 py-0.5 rounded font-bold border transition ${
