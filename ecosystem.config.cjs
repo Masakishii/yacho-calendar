@@ -2,8 +2,8 @@ module.exports = {
   apps: [
     {
       name: 'yacho-calendar',
-      script: 'node_modules/next/dist/bin/next',
-      args: 'start -H 127.0.0.1 -p 3014',
+      script: 'node',
+      args: 'scripts/serve-static.mjs',
       cwd: '/home/ubuntu/yacho-calendar',
       env: {
         NODE_ENV: 'production',

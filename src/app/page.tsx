@@ -41,7 +41,8 @@ function todayJstYmd(): string {
 }
 
 export default function YachoCalendarPage() {
-  const initYmd = todayJstYmd();
+  // 静的HTMLと初回hydrationで一致する固定値。実日付は初回effectで設定する。
+  const initYmd = '2000-01-01';
   const [mode, setMode] = useState<AppMode>('planner');
   const [layout, setLayout] = useState<LayoutKind>('weekly-left');
   const [year, setYear] = useState<number>(Number(initYmd.slice(0, 4)));
@@ -68,6 +69,10 @@ export default function YachoCalendarPage() {
   // 初回 localStorage 復元
   useEffect(() => {
     try {
+      const today = todayJstYmd();
+      setYear(Number(today.slice(0, 4)));
+      setMonth(Number(today.slice(5, 7)));
+      setSelectedDate(today);
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
@@ -103,7 +108,7 @@ export default function YachoCalendarPage() {
         })
       );
     } catch {
-      // ignore quota errors
+      setStatusMsg('⚠️ 端末内に保存できませんでした。JSONバックアップを保存し、画像などのデータ量を減らしてください。');
     }
   }, [loaded, mode, layout, events, drawings, pageNotes, printSettings]);
 
@@ -232,7 +237,7 @@ export default function YachoCalendarPage() {
   const handleExportJson = () => {
     const payload = {
       app: 'yacho-calendar',
-      version: '1.2.0',
+      version: '1.3.4',
       exportedAt: new Date().toISOString(),
       events,
       drawings,
@@ -296,6 +301,14 @@ export default function YachoCalendarPage() {
 
   const isSingleLayout = layout === 'monthly-single' || layout === 'monthly-list';
 
+  if (!loaded) {
+    return (
+      <main className="min-h-[100dvh] grid place-items-center bg-emerald-50 px-4 text-sm text-emerald-900" aria-busy="true">
+        ブラウザ内のデータを確認しています…
+      </main>
+    );
+  }
+
   return (
     <>
       {/* ================= 画面 UI（印刷時は非表示） ================= */}
@@ -309,7 +322,7 @@ export default function YachoCalendarPage() {
                 <div className="flex items-center gap-2">
                   <h1 className="text-base sm:text-lg font-bold tracking-tight">野帳カレンダー</h1>
                   <span className="px-2 py-0.5 rounded-full bg-white/15 text-[10px] font-bold">
-                    v1.2 + 豆図ライト
+                    v1.3.4 + 豆図ライト
                   </span>
                 </div>
                 <p className="text-[10px] text-emerald-100 hidden sm:block">

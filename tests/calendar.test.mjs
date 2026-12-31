@@ -1,29 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
 
-const tmpDir = '/tmp/yacho-calendar-test';
-fs.rmSync(tmpDir, { recursive: true, force: true });
-fs.mkdirSync(tmpDir, { recursive: true });
-
-const esbuild = '/app/node_modules/.bin/esbuild';
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'yacho-calendar-test-'));
 for (const f of ['types.ts', 'holidays.ts', 'calendar.ts']) {
-  execFileSync(esbuild, [
-    path.join('/workspace/yacho-calendar/src/lib', f),
-    '--format=esm',
-    '--platform=node',
-    `--outfile=${path.join(tmpDir, f.replace(/\.ts$/, '.mjs'))}`,
-  ]);
-}
-for (const f of ['types.ts', 'holidays.ts', 'calendar.ts']) {
-  const out = path.join(tmpDir, f.replace(/\.ts$/, '.mjs'));
-  let code = fs.readFileSync(out, 'utf8');
-  code = code.replace(/from\s+["'](\.\/[^"']+?)["']/g, (m, p) =>
-    p.endsWith('.mjs') ? m : `from "${p}.mjs"`
-  );
-  fs.writeFileSync(out, code);
+  const source = fs.readFileSync(path.join(repoRoot, 'src/lib', f), 'utf8');
+  const result = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const code = result.replace(/from\s+(["'])(\.\/[^"']+?)\1/g, (_match, quote, specifier) => {
+    const withExtension = specifier.endsWith('.mjs') ? specifier : `${specifier}.mjs`;
+    return `from ${quote}${withExtension}${quote}`;
+  });
+  fs.writeFileSync(path.join(tmpDir, f.replace(/\.ts$/, '.mjs')), code);
 }
 
 const { getJapaneseHolidays, formatWareki, getIsoWeekNumber } = await import(
