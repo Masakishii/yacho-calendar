@@ -76,6 +76,7 @@ const TOOLS: Array<{ id: MamezuLiteTool; label: string }> = [
   { id: 'dimension', label: '寸法' },
   { id: 'text', label: '文字' },
   { id: 'stamp', label: '印' },
+  { id: 'datestamp', label: '日時印' },
   { id: 'image', label: '画像' },
   { id: 'table', label: '表' },
 ];
@@ -510,6 +511,43 @@ function renderShapeBody(s: MamezuLiteShape, selected: boolean) {
         </g>
       );
     }
+    case 'datestamp': {
+      // 更新型日時スタンプ: 表示・印刷のたびに現在日時で描く
+      const now = new Date();
+      const dow = '日月火水木金土'[now.getDay()];
+      const pad = (n: number) => String(n).padStart(2, '0');
+      const dateLine = `${now.getFullYear()}/${pad(now.getMonth() + 1)}/${pad(now.getDate())}`;
+      const timeLine = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+      const lines =
+        s.stampLines === 1
+          ? [`${dateLine}(${dow})`]
+          : s.stampLines === 3
+            ? [dateLine, timeLine, `${dow}曜日`]
+            : [dateLine, timeLine];
+      const fs = s.size || 13;
+      const bw = fs * 7.2;
+      const bh = fs * 1.45 * lines.length + 6;
+      return (
+        <g key={s.id}>
+          <rect x={s.x - bw / 2} y={s.y - bh / 2} width={bw} height={bh} rx={3} fill="#ffffff" fillOpacity={0.92} stroke={s.color} strokeWidth={Math.max(sw, 1.6)} />
+          {lines.map((ln, i) => (
+            <text
+              key={i}
+              x={s.x}
+              y={s.y - bh / 2 + 3 + fs * 1.45 * (i + 0.72)}
+              textAnchor="middle"
+              fontSize={fs}
+              fontWeight="bold"
+              fill={s.color}
+              fontFamily="sans-serif"
+            >
+              {ln}
+            </text>
+          ))}
+          {selOutline}
+        </g>
+      );
+    }
     default:
       return null;
   }
@@ -575,6 +613,7 @@ export default function MamezuLiteCanvas({
   const [strokeWidth, setStrokeWidth] = useState(2.2);
   const [snapGrid, setSnapGrid] = useState(true);
   const [stampId, setStampId] = useState('north');
+  const [stampLines, setStampLines] = useState<1 | 2 | 3>(2);
   const [labelText, setLabelText] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [toolbarOpen, setToolbarOpen] = useState(true);
@@ -672,6 +711,13 @@ export default function MamezuLiteCanvas({
       const text = labelText.trim() || window.prompt('図に入れる文字を入力してください', '') || '';
       if (!text.trim()) return;
       const created: MamezuLiteShape = { id, type: 'text', x: p.x, y: p.y, color, text: text.trim(), size: 14 };
+      commit([...shapes, created]);
+      setSelectedId(id);
+      return;
+    }
+
+    if (tool === 'datestamp') {
+      const created: MamezuLiteShape = { id, type: 'datestamp', x: p.x, y: p.y, color, stampLines, size: 13 };
       commit([...shapes, created]);
       setSelectedId(id);
       return;
@@ -1107,6 +1153,25 @@ export default function MamezuLiteCanvas({
             placeholder={tool === 'dimension' ? '寸法ラベル（空ならmm自動表示）' : tool === 'balloon' ? '吹き出しの文字を入力...' : tool === 'leader' ? '引出線の注記を入力...' : '配置する文字を入力...'}
             className="w-full px-2 py-0.5 rounded border border-slate-300 bg-white text-[11px]"
           />
+        )}
+
+        {(tool === 'datestamp' || shapes.find((sh) => sh.id === selectedId)?.type === 'datestamp') && (
+          <div className="flex items-center gap-1 pt-0.5">
+            <span className="text-slate-500 font-semibold">日時印:</span>
+            {([1, 2, 3] as const).map((n) => (
+              <button
+                key={n}
+                type="button"
+                onClick={() => { setStampLines(n); applyToSelected({ stampLines: n }); }}
+                className={`px-1.5 py-0.5 rounded border font-semibold ${
+                  stampLines === n ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-600 border-slate-200'
+                }`}
+              >
+                {n}段
+              </button>
+            ))}
+            <span className="text-slate-400">更新型（表示・印刷時に現在日時）</span>
+          </div>
         )}
 
         {tool === 'stamp' && (

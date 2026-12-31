@@ -48,7 +48,8 @@ export type MamezuLiteTool =
   | 'text'
   | 'stamp'
   | 'image'
-  | 'table';
+  | 'table'
+  | 'datestamp';
 
 export type MamezuLiteDash =
   | 'solid' | 'dashed' | 'dotted' | 'dashdot'
@@ -91,6 +92,7 @@ export interface MamezuLiteShape {
   rows?: number; // 表の行数
   cols?: number; // 表の列数
   arrowStyle?: MamezuLiteArrowStyle;
+  stampLines?: 1 | 2 | 3; // 日時スタンプの段数（更新型）
   hatchStyle?: MamezuLiteHatchStyle;
 }
 
