@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useRef } from 'react';
 import {
   buildMonthDays,
   buildMonthGrid,
@@ -714,10 +714,20 @@ export default function YachoSheet({
     );
   };
 
+  // ダブルクリック文字入力: シート側で拾って豆図ライトへ通知（日付タップONでも効く）
+  const doubleClickRef = useRef<((clientX: number, clientY: number) => void) | null>(null);
+  const handleSheetDoubleClick = (e: React.MouseEvent) => {
+    if (forPrint) return;
+    const target = e.target as HTMLElement;
+    if (target.closest('.no-print, input, textarea, select, button')) return;
+    doubleClickRef.current?.(e.clientX, e.clientY);
+  };
+
   return (
     <div
       className={`relative bg-white border border-slate-300 shadow-sm ${forPrint ? 'shadow-none border-slate-400' : 'rounded-sm'}`}
-      style={sheetStyle}
+      style={{ ...sheetStyle, touchAction: 'manipulation' }}
+      onDoubleClick={handleSheetDoubleClick}
     >
       {printSettings.showCropMarks && <CropMarksSvg />}
 
@@ -758,6 +768,7 @@ export default function YachoSheet({
             shapes={shapes}
             onChange={(next) => onChangeShapes && onChangeShapes(next)}
             touchFriendly={mobile}
+            doubleClickRef={doubleClickRef}
           />
         </div>
       )}

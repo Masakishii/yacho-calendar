@@ -55,7 +55,20 @@ export type MamezuLiteDash =
   | 'solid' | 'dashed' | 'dotted' | 'dashdot'
   | 'dashdotdot' | 'longdash' | 'shortdash' | 'center';
 
-export type MamezuLiteArrowStyle = 'normal' | 'double' | 'open' | 'dot';
+export type MamezuLiteArrowStyle = 'normal' | 'double' | 'open' | 'dot'; // 旧形式（互換読み替え用）
+
+/** 矢印・直線・引出線の端部形状（10種） */
+export type MamezuLiteArrowHead =
+  | 'none' // なし
+  | 'triangle' // 三角（塗り）
+  | 'open' // 開き
+  | 'dot' // 丸
+  | 'diamond' // 菱形
+  | 'square' // 四角
+  | 'bar' // 棒（T字）
+  | 'double-triangle' // 二重三角
+  | 'feather' // 矢羽（V字2枚）
+  | 'half'; // 半三角
 export type MamezuLiteHatchStyle = 'diagonal' | 'cross' | 'horizontal' | 'vertical' | 'dots';
 
 export interface MamezuLitePoint {
@@ -91,7 +104,10 @@ export interface MamezuLiteShape {
   h?: number; // 画像高さ（units）
   rows?: number; // 表の行数
   cols?: number; // 表の列数
-  arrowStyle?: MamezuLiteArrowStyle;
+  arrowStyle?: MamezuLiteArrowStyle; // 旧形式。arrowStart/arrowEnd があればそちら優先
+  arrowStart?: MamezuLiteArrowHead; // 始端の形状
+  arrowEnd?: MamezuLiteArrowHead; // 終端の形状
+  fillOpacity?: number; // 塗りの不透明度 0〜1（未設定=既定の薄い塗り。吹き出しは白0.92）
   stampLines?: 1 | 2 | 3; // 日時スタンプの段数（更新型）
   hatchStyle?: MamezuLiteHatchStyle;
 }
