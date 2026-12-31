@@ -731,7 +731,7 @@ export default function MamezuLiteCanvas({
   const [fillOpacity, setFillOpacity] = useState<string>(''); // '' = 既定
   const [textSize, setTextSize] = useState(14);
   const [toolbarOpen, setToolbarOpen] = useState(true);
-  const [dateTap, setDateTap] = useState(true); // ON: 日付タップ優先（描画不可）。描画ツールを選ぶと自動OFF、移動で自動ON
+  const [dateTap, setDateTap] = useState(false); // 手動切替のみ。ONの間だけキャンバス無効化して日付タップ専用。OFFでも移動ツールの空きクリックで日付選択可
   const [arrowStart, setArrowStart] = useState<MamezuLiteArrowHead>('none');
   const [arrowEnd, setArrowEnd] = useState<MamezuLiteArrowHead>('triangle');
   const [hatchStyle, setHatchStyle] = useState<MamezuLiteHatchStyle>('diagonal');
@@ -984,7 +984,22 @@ export default function MamezuLiteCanvas({
     }
   };
 
-  const onPointerUp = () => {
+  // 移動ツールで何もない所をクリックしたとき、下の日付セルへクリックを転送して日付選択を効かせる
+  const forwardClickBelow = (clientX: number, clientY: number) => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const prev = svg.style.pointerEvents;
+    svg.style.pointerEvents = 'none';
+    const el = document.elementFromPoint(clientX, clientY);
+    svg.style.pointerEvents = prev;
+    if (el && el !== svg && !svg.contains(el)) {
+      el.dispatchEvent(
+        new MouseEvent('click', { bubbles: true, cancelable: true, clientX, clientY })
+      );
+    }
+  };
+
+  const onPointerUp = (ev: React.PointerEvent<SVGSVGElement>) => {
     if (rubberRef.current) {
       const r = rubber;
       rubberRef.current = null;
@@ -1006,7 +1021,11 @@ export default function MamezuLiteCanvas({
           setSelectedIds(ids);
         }
       } else {
+        // ドラッグなしの空きクリック: 選択解除＋下の日付セルへクリック転送
         clearSelection();
+        if (!r || (Math.abs(r.x2 - r.x) < 6 && Math.abs(r.y2 - r.y) < 6)) {
+          forwardClickBelow(ev.clientX, ev.clientY);
+        }
       }
       return;
     }
@@ -1220,7 +1239,6 @@ export default function MamezuLiteCanvas({
               type="button"
               onClick={() => {
                 setTool(t.id);
-                setDateTap(t.id === 'select');
                 if (t.id === 'arrow' || t.id === 'leader') {
                   setArrowStart('none');
                   setArrowEnd('triangle');
@@ -1356,7 +1374,7 @@ export default function MamezuLiteCanvas({
             className={`px-1.5 py-0.5 rounded border font-bold ${
               dateTap ? 'bg-amber-400 text-slate-900 border-amber-500' : 'bg-white text-slate-600 border-slate-200'
             }`}
-            title="ONの間は描画せず、日付セルをタップして選択できます"
+            title="ONの間は描画・オブジェクト選択を止めて日付タップ専用。OFFでも移動ツールで何もない所をクリックすれば日付を選択できます"
           >
             日付タップ:{dateTap ? 'ON' : 'OFF'}
           </button>
