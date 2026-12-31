@@ -1,8 +1,8 @@
 {
   "name": "yacho-calendar",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "private": true,
-  "description": "野帳カレンダー（Next.js版・3モード切替・測量野帳91x160/165mm実寸トンボ印刷・豆図ライト搭載）",
+  "description": "野帳カレンダー（Next.js版・モード切替/スマホ対応・測量野帳91x160/165mm実寸トンボ印刷・豆図ライト全面描画）",
   "engines": {
     "node": ">=18"
   },

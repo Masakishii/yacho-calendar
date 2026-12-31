@@ -1,11 +1,17 @@
-export type AppMode = 'print' | 'planner' | 'integrated';
+export type AppMode = 'print' | 'planner' | 'integrated' | 'mobile';
 
 export type LayoutKind =
   | 'monthly-spread' // 見開き2頁 月間ブロック（左: 日〜水 / 右: 木〜土＋メモ＆豆図）
   | 'monthly-single' // 単頁 月間ブロック（91×160/165mm）
   | 'weekly-left' // 見開き2頁 週間レフト（左: 1週間予定 / 右: 3mm方眼＋豆図ライト）
   | 'monthly-list' // 単頁 縦型工程リスト（1日1行）
-  | 'yearly'; // 見開き2頁 年間12ヶ月一覧
+  | 'yearly' // 見開き2頁 年間12ヶ月一覧
+  | 'daily' // 単頁 デイリー（上部日付＋時間軸）
+  | 'weekly-top' // 見開き ウィークリー（上部日付帯＋方眼）
+  | 'weekly-spread' // 見開き ウィークリー（左右分割）
+  | 'weekly-process' // 見開き 週間工程表
+  | 'process-free' // 見開き 工程表（日付なし）
+  | 'monthly-process'; // 見開き 月間工程表
 
 export type PaperSize = '91x160' | '91x165';
 
@@ -40,9 +46,16 @@ export type MamezuLiteTool =
   | 'hatch'
   | 'dimension'
   | 'text'
-  | 'stamp';
+  | 'stamp'
+  | 'image'
+  | 'table';
 
-export type MamezuLiteDash = 'solid' | 'dashed' | 'dotted' | 'dashdot';
+export type MamezuLiteDash =
+  | 'solid' | 'dashed' | 'dotted' | 'dashdot'
+  | 'dashdotdot' | 'longdash' | 'shortdash' | 'center';
+
+export type MamezuLiteArrowStyle = 'normal' | 'double' | 'open' | 'dot';
+export type MamezuLiteHatchStyle = 'diagonal' | 'cross' | 'horizontal' | 'vertical' | 'dots';
 
 export interface MamezuLitePoint {
   x: number;
@@ -51,8 +64,10 @@ export interface MamezuLitePoint {
 
 /**
  * 豆図ライト（機能限定版）のベクター図形。
- * 座標系は野帳1頁（幅91mm × 高さ160/165mm）を 1mm = 4unit（364 × 640 / 660）の
+ * 座標系はシート全面（単頁91mm / 見開き182mm × 高さ160/165mm）を 1mm = 4unit の
  * SVG viewBox で統一保持するため、画面表示とA4実寸印刷が100%一致する。
+ * 旧版（右ページのみ）の図形はそのまま左上基準で表示される（互換維持）。
+ * 画像は dataURL を保持するため localStorage 容量に注意（大きな画像は保存失敗の可能性）。
  */
 export interface MamezuLiteShape {
   id: string;
@@ -69,6 +84,14 @@ export interface MamezuLiteShape {
   text?: string;
   stampId?: string;
   size?: number;
+  rot?: number; // 回転角（度、図形中心まわり）
+  image?: string; // 画像 dataURL（image ツール）
+  w?: number; // 画像幅（units）
+  h?: number; // 画像高さ（units）
+  rows?: number; // 表の行数
+  cols?: number; // 表の列数
+  arrowStyle?: MamezuLiteArrowStyle;
+  hatchStyle?: MamezuLiteHatchStyle;
 }
 
 export interface PrintSettings {
@@ -156,4 +179,15 @@ export const MAMEZU_LITE_STAMPS: Array<{ id: string; label: string; icon: string
   { id: 'pump', label: 'ポンプ', icon: '◉P' },
   { id: 'tank', label: 'タンク', icon: '▭タンク' },
   { id: 'pipe', label: '配管', icon: '═管' },
+  // 棒人間10種（キャンバス描画はSVGパス、iconは一覧ボタン表示用）
+  { id: 'stick-stand', label: '棒人間・立つ', icon: '🧍立つ' },
+  { id: 'stick-walk', label: '棒人間・歩く', icon: '🚶歩く' },
+  { id: 'stick-run', label: '棒人間・走る', icon: '🏃走る' },
+  { id: 'stick-sit', label: '棒人間・座る', icon: '🧎座る' },
+  { id: 'stick-wave', label: '棒人間・手を振る', icon: '🙋振る' },
+  { id: 'stick-point', label: '棒人間・指差し確認', icon: '☝️指差' },
+  { id: 'stick-carry', label: '棒人間・荷物を運ぶ', icon: '📦運ぶ' },
+  { id: 'stick-crouch', label: '棒人間・しゃがむ', icon: '🧎しゃがむ' },
+  { id: 'stick-climb', label: '棒人間・はしごを登る', icon: '🪜登る' },
+  { id: 'stick-signal', label: '棒人間・合図', icon: '🚩合図' },
 ];

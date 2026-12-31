@@ -115,14 +115,34 @@ export default function YachoCalendarPage() {
     }
   };
 
-  // 現在ページのキー（豆図ライト＆右ページメモを週/月ごとに独立保持）
-  const pageKey = useMemo(() => {
-    if (layout === 'weekly-left') {
-      const wk = buildWeekDays(selectedDate, printSettings.weekStart);
-      return `week-${wk[0].date}`;
+  // 現在ページのキー（豆図ライト＆メモをレイアウト・期間ごとに独立保持）
+  const pageKeyFor = (lay: LayoutKind, dateYmd: string, y: number, m: number): string => {
+    const mm = String(m).padStart(2, '0');
+    const weekStartDate = buildWeekDays(dateYmd, printSettings.weekStart)[0].date;
+    switch (lay) {
+      case 'weekly-left':
+        return `week-${weekStartDate}`;
+      case 'weekly-top':
+        return `wtop-week-${weekStartDate}`;
+      case 'weekly-spread':
+        return `wspread-week-${weekStartDate}`;
+      case 'weekly-process':
+        return `wprocess-week-${weekStartDate}`;
+      case 'daily':
+        return `day-${dateYmd}`;
+      case 'process-free':
+        return `processfree-${y}-${mm}`;
+      case 'monthly-process':
+        return `mprocess-${y}-${mm}`;
+      default:
+        return `month-${y}-${mm}`;
     }
-    return `month-${year}-${String(month).padStart(2, '0')}`;
-  }, [layout, selectedDate, printSettings.weekStart, year, month]);
+  };
+  const pageKey = useMemo(
+    () => pageKeyFor(layout, selectedDate, year, month),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [layout, selectedDate, printSettings.weekStart, year, month]
+  );
 
   const currentShapes = drawings[pageKey] || [];
   const currentNote = pageNotes[pageKey] || '';
@@ -142,7 +162,14 @@ export default function YachoCalendarPage() {
   };
 
   const shiftPeriod = (delta: number) => {
-    if (layout === 'weekly-left') {
+    if (layout === 'daily') {
+      handleSelectDate(shiftYmd(selectedDate, delta));
+    } else if (
+      layout === 'weekly-left' ||
+      layout === 'weekly-top' ||
+      layout === 'weekly-spread' ||
+      layout === 'weekly-process'
+    ) {
       const next = shiftYmd(selectedDate, delta * 7);
       handleSelectDate(next);
     } else if (layout === 'yearly') {
@@ -205,7 +232,7 @@ export default function YachoCalendarPage() {
   const handleExportJson = () => {
     const payload = {
       app: 'yacho-calendar',
-      version: '1.0.0',
+      version: '1.2.0',
       exportedAt: new Date().toISOString(),
       events,
       drawings,
@@ -272,7 +299,7 @@ export default function YachoCalendarPage() {
   return (
     <>
       {/* ================= 画面 UI（印刷時は非表示） ================= */}
-      <div className="no-print min-h-[100dvh] flex flex-col">
+      <div className={`no-print min-h-[100dvh] flex flex-col ${mode === 'mobile' ? 'yacho-touch' : ''}`}>
         {/* ヘッダー */}
         <header className="sticky top-0 z-30 bg-[#146c43] text-white shadow">
           <div className="max-w-7xl mx-auto px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
@@ -282,11 +309,11 @@ export default function YachoCalendarPage() {
                 <div className="flex items-center gap-2">
                   <h1 className="text-base sm:text-lg font-bold tracking-tight">野帳カレンダー</h1>
                   <span className="px-2 py-0.5 rounded-full bg-white/15 text-[10px] font-bold">
-                    v1.0 + 豆図ライト
+                    v1.2 + 豆図ライト
                   </span>
                 </div>
                 <p className="text-[10px] text-emerald-100 hidden sm:block">
-                  測量野帳実寸（91×160 / 165mm）トンボ印刷 ＆ 3モード切替
+                  測量野帳実寸（91×160 / 165mm）トンボ印刷 ＆ モード切替（スマホ対応）
                 </p>
               </div>
             </div>
@@ -309,13 +336,14 @@ export default function YachoCalendarPage() {
             </div>
           </div>
 
-          {/* 3モード切替タブ */}
+          {/* モード切替タブ */}
           <div className="bg-emerald-950/35 border-t border-white/10">
             <div className="max-w-7xl mx-auto px-3 sm:px-4 py-1.5 flex items-center gap-1.5 overflow-x-auto">
               {[
                 { id: 'print' as AppMode, label: '🖨️ モードA：リフィル印刷工房' },
                 { id: 'planner' as AppMode, label: '📅 モードB：Web野帳手帳＋豆図' },
                 { id: 'integrated' as AppMode, label: '🔗 モードC：統合ログ＆工程連携' },
+                { id: 'mobile' as AppMode, label: '📱 スマホ' },
               ].map((m) => (
                 <button
                   key={m.id}
@@ -346,9 +374,15 @@ export default function YachoCalendarPage() {
         )}
 
         {/* メイン領域 */}
-        <main className="max-w-7xl w-full mx-auto px-3 sm:px-4 py-4 flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        <main
+          className={
+            mode === 'mobile'
+              ? 'w-full mx-auto px-1.5 py-2 flex-1 flex flex-col gap-3 items-stretch'
+              : 'max-w-7xl w-full mx-auto px-3 sm:px-4 py-4 flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start'
+          }
+        >
           {/* 左パネル：設定 ＆ 予定入力 / ログ連携 */}
-          <aside className="lg:col-span-4 space-y-3">
+          <aside className={mode === 'mobile' ? 'order-2 space-y-3' : 'lg:col-span-4 space-y-3'}>
             {/* レイアウト・期間ナビ */}
             <section className="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-2xs space-y-3">
               <div className="flex items-center justify-between gap-2">
@@ -390,6 +424,12 @@ export default function YachoCalendarPage() {
                       ['monthly-single', '📄 月間単頁'],
                       ['monthly-list', '📋 縦型工程リスト'],
                       ['yearly', '📆 年間12ヶ月見開き'],
+                      ['daily', '🗒️ デイリー'],
+                      ['weekly-top', '📅 ウィークリー（上部日付）'],
+                      ['weekly-spread', '📖 ウィークリー（左右）'],
+                      ['weekly-process', '🏗️ 週間工程'],
+                      ['process-free', '📐 工程表（日付なし）'],
+                      ['monthly-process', '🗓️ 月間工程表'],
                     ] as Array<[LayoutKind, string]>
                   ).map(([id, label]) => (
                     <button
@@ -671,7 +711,13 @@ export default function YachoCalendarPage() {
           </aside>
 
           {/* 右メイン領域：実寸プロポーション野帳プレビュー ＆ 豆図ライト直接描画 */}
-          <section className="lg:col-span-8 bg-slate-200/70 rounded-2xl border border-slate-300 p-4 sm:p-6 flex flex-col items-center gap-3 min-h-[540px]">
+          <section
+            className={
+              mode === 'mobile'
+                ? 'order-1 w-full bg-slate-200/70 rounded-2xl border border-slate-300 p-1.5 flex flex-col items-center gap-2'
+                : 'lg:col-span-8 bg-slate-200/70 rounded-2xl border border-slate-300 p-4 sm:p-6 flex flex-col items-center gap-3 min-h-[540px]'
+            }
+          >
             <div className="w-full flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
               <span className="font-bold">
                 📐 プレビュー（{PAPER_DIMENSIONS_MM[printSettings.paperSize].label}）
@@ -681,7 +727,7 @@ export default function YachoCalendarPage() {
               </span>
             </div>
 
-            <div className="w-full flex justify-center overflow-x-auto py-3">
+            <div className={mode === 'mobile' ? 'w-full flex justify-center py-1' : 'w-full flex justify-center overflow-x-auto py-3'}>
               <YachoSheet
                 layout={layout}
                 year={year}
@@ -694,14 +740,13 @@ export default function YachoCalendarPage() {
                 onSelectDate={handleSelectDate}
                 onChangeShapes={updateShapes}
                 onChangePageNote={updatePageNote}
+                mobile={mode === 'mobile'}
               />
             </div>
 
-            {(layout === 'weekly-left' || layout === 'monthly-spread') && (
-              <p className="text-[11px] text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-1.5">
-                💡 右側の <strong>3mm方眼ページ</strong> にそのまま <strong>豆図ライト</strong>（直線・矢印・四角・丸・寸法線・文字・現場スタンプ）を描き込めます。描いた図はそのまま A4 実寸印刷にクッキリ反映されます。
-              </p>
-            )}
+            <p className="text-[11px] text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-1.5">
+              💡 <strong>シート全面</strong>（日付セルの上も含む）に <strong>豆図ライト</strong> で描き込めます。日付をタップして選びたいときはツールバーの「日付タップ」をONにしてください。描いた図はそのまま A4 実寸印刷に反映されます。
+            </p>
           </section>
         </main>
       </div>
@@ -760,9 +805,15 @@ export default function YachoCalendarPage() {
             }}
           >
             {(() => {
-              const nextDate =
-                layout === 'weekly-left'
-                  ? shiftYmd(selectedDate, 7)
+              const isWeeklyLayout =
+                layout === 'weekly-left' ||
+                layout === 'weekly-top' ||
+                layout === 'weekly-spread' ||
+                layout === 'weekly-process';
+              const nextDate = isWeeklyLayout
+                ? shiftYmd(selectedDate, 7)
+                : layout === 'daily'
+                  ? shiftYmd(selectedDate, 1)
                   : formatYmd(
                       new Date(Date.UTC(year, month, 1)).getUTCFullYear(),
                       new Date(Date.UTC(year, month, 1)).getUTCMonth() + 1,
@@ -770,10 +821,7 @@ export default function YachoCalendarPage() {
                     );
               const ny = Number(nextDate.slice(0, 4));
               const nm = Number(nextDate.slice(5, 7));
-              const nextKey =
-                layout === 'weekly-left'
-                  ? `week-${buildWeekDays(nextDate, printSettings.weekStart)[0].date}`
-                  : `month-${ny}-${String(nm).padStart(2, '0')}`;
+              const nextKey = pageKeyFor(layout, nextDate, ny, nm);
               return (
                 <YachoSheet
                   layout={layout}
