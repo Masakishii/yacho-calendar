@@ -195,6 +195,24 @@ const TOOLS: Array<{ id: MamezuLiteTool; label: string }> = [
   { id: 'table', label: '表' },
 ];
 
+const TYPE_LABELS: Record<string, string> = {
+  freehand: '手書き',
+  line: '直線',
+  arrow: '矢印',
+  rect: '四角',
+  circle: '丸',
+  balloon: '吹き出し',
+  cloud: '雲マーク',
+  leader: '引出線',
+  hatch: 'ハッチ',
+  dimension: '寸法線',
+  text: '文字',
+  stamp: 'スタンプ',
+  datestamp: '日時スタンプ',
+  image: '画像',
+  table: '表',
+};
+
 /** 図形の中心（回転・拡大縮小の基準） */
 export function shapeCenter(s: MamezuLiteShape): MamezuLitePoint {
   if (s.points && s.points.length) {
@@ -719,6 +737,7 @@ export default function MamezuLiteCanvas({
   const [hatchStyle, setHatchStyle] = useState<MamezuLiteHatchStyle>('diagonal');
   const [tableRows, setTableRows] = useState(3);
   const [tableCols, setTableCols] = useState(3);
+  const [scalePct, setScalePct] = useState(100); // プロパティパネルの拡縮%入力
   const imageInputRef = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState<MamezuLiteShape | null>(null);
   const [undoStack, setUndoStack] = useState<MamezuLiteShape[][]>([]);
@@ -741,8 +760,24 @@ export default function MamezuLiteCanvas({
     setSelectedIds([]);
   };
   const selectSingle = (id: string) => {
-    selectSingle(id);
+    setSelectedId(id);
     setSelectedIds([]);
+    // プロパティ表示用に、選択オブジェクトの現在値をコントロールへ同期
+    const sh = shapes.find((x) => x.id === id);
+    if (sh) {
+      setColor(sh.color);
+      setDashStyle(sh.dashStyle || (sh.dashed ? 'dashed' : 'solid'));
+      if (sh.strokeWidth != null) setStrokeWidth(sh.strokeWidth);
+      setFillOpacity(sh.fillOpacity != null ? String(sh.fillOpacity) : '');
+      if (sh.size != null) setTextSize(sh.size);
+      const heads = resolveArrowHeads(sh);
+      setArrowStart(heads.start);
+      setArrowEnd(heads.end);
+      if (sh.stampLines != null) setStampLines(sh.stampLines);
+      if (sh.rows != null) setTableRows(sh.rows);
+      if (sh.cols != null) setTableCols(sh.cols);
+      if (sh.hatchStyle != null) setHatchStyle(sh.hatchStyle);
+    }
   };
   /** 選択中ID一覧（単一＋複数） */
   const selectionIds = (): string[] =>
@@ -1056,6 +1091,34 @@ export default function MamezuLiteCanvas({
     );
   };
 
+  /** 位置の微調整（1mm = 4units） */
+  const moveSelected = (dx: number, dy: number) => {
+    const ids = selectionIds();
+    if (!ids.length) return;
+    commit(
+      shapes.map((sh) =>
+        ids.includes(sh.id)
+          ? {
+              ...sh,
+              x: sh.x + dx,
+              y: sh.y + dy,
+              x2: sh.x2 != null ? sh.x2 + dx : undefined,
+              y2: sh.y2 != null ? sh.y2 + dy : undefined,
+              points: sh.points ? sh.points.map((pt) => ({ x: pt.x + dx, y: pt.y + dy })) : undefined,
+            }
+          : sh
+      )
+    );
+  };
+
+  /** 回転角度を絶対値で設定（度、-180〜180に正規化して保持） */
+  const setRotationSelected = (deg: number) => {
+    const ids = selectionIds();
+    if (!ids.length || Number.isNaN(deg)) return;
+    const norm = ((deg % 360) + 360) % 360;
+    commit(shapes.map((sh) => (ids.includes(sh.id) ? { ...sh, rot: norm } : sh)));
+  };
+
   const handleImageFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (imageInputRef.current) imageInputRef.current.value = '';
@@ -1104,6 +1167,21 @@ export default function MamezuLiteCanvas({
     tool === 'line' ||
     tool === 'leader' ||
     selectedShapes.some((sh) => sh.type === 'arrow' || sh.type === 'line' || sh.type === 'leader');
+
+  const single = selectedShapes.length === 1 ? selectedShapes[0] : null;
+  const singleHeads = single ? resolveArrowHeads(single) : null;
+  const singleRotDisplay = single
+    ? Math.round((((single.rot || 0) + 180) % 360 + 360) % 360 - 180)
+    : 0;
+  const panelColor = single ? single.color : color;
+  const panelDash = single ? single.dashStyle || (single.dashed ? 'dashed' : 'solid') : dashStyle;
+  const panelFill = single
+    ? single.fillOpacity != null
+      ? String(single.fillOpacity)
+      : ''
+    : fillOpacity;
+  const panelStroke = single?.strokeWidth ?? strokeWidth;
+  const panelTextSize = single?.size ?? textSize;
 
   return (
     <div className={`relative h-full w-full pointer-events-none ${touchFriendly ? 'yacho-touch' : ''}`}>
@@ -1495,6 +1573,272 @@ export default function MamezuLiteCanvas({
                 {st.icon}
               </button>
             ))}
+          </div>
+        )}
+
+        {hasSelection && (
+          <div className="border-t border-slate-200 pt-1 space-y-1">
+            <div className="flex flex-wrap items-center gap-1">
+              <span className="font-bold text-slate-700">
+                プロパティ: {single ? TYPE_LABELS[single.type] || single.type : `${selIds.length}件選択中`}
+              </span>
+              <label className="flex items-center gap-0.5 font-semibold text-slate-600">
+                色
+                <select
+                  value={panelColor}
+                  onChange={(e) => { setColor(e.target.value); applyToSelected({ color: e.target.value }); }}
+                  className="px-1 py-0.5 rounded border border-slate-300 bg-white text-[11px]"
+                >
+                  {!COLORS.some((c) => c.id === panelColor) && <option value={panelColor}>現在色</option>}
+                  {COLORS.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex items-center gap-0.5 font-semibold text-slate-600">
+                線種
+                <select
+                  value={panelDash}
+                  onChange={(e) => {
+                    const v = e.target.value as MamezuLiteDash;
+                    setDashStyle(v);
+                    applyToSelected({ dashStyle: v });
+                  }}
+                  className="px-1 py-0.5 rounded border border-slate-300 bg-white text-[11px]"
+                >
+                  {DASH_STYLES.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <span className="flex items-center gap-0.5 font-semibold text-slate-600">
+                太さ
+                {STROKE_WIDTHS.map((w) => (
+                  <button
+                    key={w.value}
+                    type="button"
+                    onClick={() => { setStrokeWidth(w.value); applyToSelected({ strokeWidth: w.value }); }}
+                    className={`px-1.5 py-0.5 rounded border font-semibold ${
+                      panelStroke === w.value ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-600 border-slate-200'
+                    }`}
+                  >
+                    {w.label}
+                  </button>
+                ))}
+              </span>
+              <label className="flex items-center gap-0.5 font-semibold text-slate-600" title="四角・丸・雲・吹き出しの塗りの透明度">
+                塗り
+                <select
+                  value={panelFill}
+                  onChange={(e) => {
+                    setFillOpacity(e.target.value);
+                    applyToSelected({
+                      fillOpacity: e.target.value === '' ? undefined : Number(e.target.value),
+                    });
+                  }}
+                  className="px-1 py-0.5 rounded border border-slate-300 bg-white text-[11px]"
+                >
+                  {FILL_OPACITIES.map((o) => (
+                    <option key={o.label} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            {single && (single.type === 'text' || single.type === 'balloon' || single.type === 'leader' || single.type === 'dimension') && (
+              <div className="flex items-center gap-1">
+                <span className="font-semibold text-slate-600 shrink-0">文字</span>
+                <input
+                  key={single.id}
+                  type="text"
+                  defaultValue={single.text || ''}
+                  placeholder={single.type === 'dimension' ? '寸法ラベル（空ならmm自動表示）' : '文字内容'}
+                  onBlur={(e) => {
+                    if ((single.text || '') !== e.target.value) applyToSelected({ text: e.target.value });
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                  }}
+                  className="flex-1 min-w-0 px-2 py-0.5 rounded border border-slate-300 bg-white text-[11px]"
+                />
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-1">
+              {single && (single.type === 'text' || single.type === 'balloon' || single.type === 'stamp' || single.type === 'datestamp') && (
+                <label className="flex items-center gap-0.5 font-semibold text-slate-600">
+                  文字サイズ
+                  <select
+                    value={panelTextSize}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      setTextSize(v);
+                      applyToSelected({ size: v });
+                    }}
+                    className="px-1 py-0.5 rounded border border-slate-300 bg-white text-[11px]"
+                  >
+                    {!TEXT_SIZES.some((t) => t.value === panelTextSize) && (
+                      <option value={panelTextSize}>現在（{Math.round(panelTextSize * 10) / 10}）</option>
+                    )}
+                    {TEXT_SIZES.map((t) => (
+                      <option key={t.value} value={t.value}>
+                        {t.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <label className="flex items-center gap-0.5 font-semibold text-slate-600">
+                回転
+                <input
+                  key={single ? `${single.id}-${singleRotDisplay}` : 'multi'}
+                  type="number"
+                  min={-180}
+                  max={180}
+                  step={1}
+                  defaultValue={single ? singleRotDisplay : ''}
+                  placeholder="度"
+                  onBlur={(e) => {
+                    if (e.target.value !== '') setRotationSelected(Number(e.target.value));
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                  }}
+                  className="w-16 px-1 py-0.5 rounded border border-slate-300 bg-white text-[11px]"
+                />
+                度
+              </label>
+              <label className="flex items-center gap-0.5 font-semibold text-slate-600">
+                拡縮
+                <input
+                  type="number"
+                  min={10}
+                  max={500}
+                  step={10}
+                  value={scalePct}
+                  onChange={(e) => setScalePct(Number(e.target.value) || 100)}
+                  className="w-16 px-1 py-0.5 rounded border border-slate-300 bg-white text-[11px]"
+                />
+                %
+              </label>
+              <button
+                type="button"
+                onClick={() => scaleSelected(Math.min(5, Math.max(0.1, scalePct / 100)))}
+                className="px-1.5 py-0.5 rounded bg-white text-slate-700 border border-slate-200 font-bold"
+                title="入力した%で拡大縮小を適用"
+              >
+                適用
+              </button>
+              <span className="flex items-center gap-0.5 font-semibold text-slate-600" title="位置の微調整（1mmずつ）">
+                位置
+                <button type="button" onClick={() => moveSelected(-SVG_UNITS_PER_MM, 0)} className="px-1.5 py-0.5 rounded bg-white border border-slate-200 font-bold">←</button>
+                <button type="button" onClick={() => moveSelected(SVG_UNITS_PER_MM, 0)} className="px-1.5 py-0.5 rounded bg-white border border-slate-200 font-bold">→</button>
+                <button type="button" onClick={() => moveSelected(0, -SVG_UNITS_PER_MM)} className="px-1.5 py-0.5 rounded bg-white border border-slate-200 font-bold">↑</button>
+                <button type="button" onClick={() => moveSelected(0, SVG_UNITS_PER_MM)} className="px-1.5 py-0.5 rounded bg-white border border-slate-200 font-bold">↓</button>
+              </span>
+            </div>
+
+            {single && singleHeads && (single.type === 'arrow' || single.type === 'line' || single.type === 'leader') && (
+              <div className="flex flex-wrap items-center gap-1">
+                <span className="font-bold text-slate-500">端部:</span>
+                <label className="flex items-center gap-0.5 font-semibold text-slate-600">
+                  始端
+                  <select
+                    value={singleHeads.start}
+                    onChange={(e) => {
+                      const v = e.target.value as MamezuLiteArrowHead;
+                      setArrowStart(v);
+                      applyToSelected({ arrowStart: v });
+                    }}
+                    className="px-1 py-0.5 rounded border border-slate-300 bg-white text-[11px]"
+                  >
+                    {ARROW_HEADS.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex items-center gap-0.5 font-semibold text-slate-600">
+                  終端
+                  <select
+                    value={singleHeads.end}
+                    onChange={(e) => {
+                      const v = e.target.value as MamezuLiteArrowHead;
+                      setArrowEnd(v);
+                      applyToSelected({ arrowEnd: v });
+                    }}
+                    className="px-1 py-0.5 rounded border border-slate-300 bg-white text-[11px]"
+                  >
+                    {ARROW_HEADS.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            )}
+
+            {single && single.type === 'table' && (
+              <div className="flex flex-wrap items-center gap-1">
+                <span className="font-bold text-slate-500">表:</span>
+                <label className="flex items-center gap-0.5">
+                  行
+                  <input
+                    type="number"
+                    min={1}
+                    max={12}
+                    value={single.rows ?? 3}
+                    onChange={(e) => {
+                      const v = Math.min(12, Math.max(1, Number(e.target.value) || 1));
+                      setTableRows(v);
+                      applyToSelected({ rows: v });
+                    }}
+                    className="w-12 px-1 py-0.5 rounded border border-slate-300 bg-white text-[11px]"
+                  />
+                </label>
+                <label className="flex items-center gap-0.5">
+                  列
+                  <input
+                    type="number"
+                    min={1}
+                    max={12}
+                    value={single.cols ?? 3}
+                    onChange={(e) => {
+                      const v = Math.min(12, Math.max(1, Number(e.target.value) || 1));
+                      setTableCols(v);
+                      applyToSelected({ cols: v });
+                    }}
+                    className="w-12 px-1 py-0.5 rounded border border-slate-300 bg-white text-[11px]"
+                  />
+                </label>
+              </div>
+            )}
+
+            {single && single.type === 'datestamp' && (
+              <div className="flex items-center gap-1">
+                <span className="font-bold text-slate-500">日時印:</span>
+                {([1, 2, 3] as const).map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => { setStampLines(n); applyToSelected({ stampLines: n }); }}
+                    className={`px-1.5 py-0.5 rounded border font-semibold ${
+                      (single.stampLines ?? 2) === n ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-600 border-slate-200'
+                    }`}
+                  >
+                    {n}段
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>

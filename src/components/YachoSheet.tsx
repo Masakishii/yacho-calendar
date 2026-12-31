@@ -528,7 +528,7 @@ export default function YachoSheet({
           })}
         </div>
         <div className="flex-1 relative">
-          <div className="absolute top-0 bottom-0 left-1/2 border-l border-dashed border-slate-400" />
+          <div className="pointer-events-none absolute top-0 bottom-0 left-1/2 border-l border-dashed border-slate-400" />
         </div>
       </div>
     );
@@ -761,7 +761,7 @@ export default function YachoSheet({
           </div>
         )
       ) : (
-        <div className="absolute inset-0 z-10">
+        <div className="absolute inset-0 z-10 pointer-events-none">
           <MamezuLiteCanvas
             widthMm={totalWidthMm}
             heightMm={dim.h}
