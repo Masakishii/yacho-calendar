@@ -717,6 +717,7 @@ export default function MamezuLiteCanvas({
   doubleClickRef,
 }: MamezuLiteCanvasProps) {
   const svgRef = useRef<SVGSVGElement>(null);
+  const canvasWrapRef = useRef<HTMLDivElement>(null);
   const [tool, setTool] = useState<MamezuLiteTool>('select');
   const [color, setColor] = useState('#111827');
   const [dashStyle, setDashStyle] = useState<MamezuLiteDash>('solid');
@@ -987,12 +988,22 @@ export default function MamezuLiteCanvas({
   // 移動ツールで何もない所をクリックしたとき、下の日付セルへクリックを転送して日付選択を効かせる
   const forwardClickBelow = (clientX: number, clientY: number) => {
     const svg = svgRef.current;
+    const wrap = canvasWrapRef.current;
     if (!svg) return;
-    const prev = svg.style.pointerEvents;
-    svg.style.pointerEvents = 'none';
+    // SVGだけでなく、シート全面を覆うキャンバスコンテナdivも一時的に無効化しないと
+    // elementFromPoint がコンテナdivを返して日付セルに届かない
+    const targets: HTMLElement[] = [svg as unknown as HTMLElement];
+    if (wrap) targets.push(wrap);
+    const prevs = targets.map((t) => t.style.pointerEvents);
+    targets.forEach((t) => {
+      t.style.pointerEvents = 'none';
+    });
     const el = document.elementFromPoint(clientX, clientY);
-    svg.style.pointerEvents = prev;
-    if (el && el !== svg && !svg.contains(el)) {
+    targets.forEach((t, i) => {
+      t.style.pointerEvents = prevs[i];
+    });
+    if (el && el !== svg && !svg.contains(el) && !(wrap && wrap.contains(el))) {
+      // 日付セルの子要素（日付数字span等）に当たっても bubbles でセルのonClickへ届く
       el.dispatchEvent(
         new MouseEvent('click', { bubbles: true, cancelable: true, clientX, clientY })
       );
@@ -1863,7 +1874,7 @@ export default function MamezuLiteCanvas({
       )}
 
       {/* 描画キャンバス本体（シート全面。日付タップON時は下の日付セルへ通す） */}
-      <div className={`absolute inset-0 ${dateTap ? 'pointer-events-none' : 'pointer-events-auto'}`}>
+      <div ref={canvasWrapRef} className={`absolute inset-0 ${dateTap ? 'pointer-events-none' : 'pointer-events-auto'}`}>
         <svg
           ref={svgRef}
           viewBox={`0 0 ${vw} ${vh}`}
